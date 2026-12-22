@@ -2,10 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CheckCircle2,
-  CreditCard,
   Minus,
   Plus,
   Printer,
+  QrCode,
   ShoppingBag,
   Tag,
   Trash2,
@@ -13,6 +13,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import api from '../api/client.js';
+import QrPaymentModal from '../components/QrPaymentModal.jsx';
 import {
   FALLBACK_IMG_SVG,
   FREE_SHIPPING_THRESHOLD,
@@ -21,20 +22,6 @@ import {
 import { useCart } from '../context/CartContext.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
-
-const loadRazorpayScript = () =>
-  new Promise((resolve) => {
-    if (window.Razorpay) {
-      resolve(true);
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.async = true;
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
 
 export default function CartCheckoutPage() {
   const {
@@ -56,9 +43,18 @@ export default function CartCheckoutPage() {
   const { showToast } = useToast();
 
   const [promoInput, setPromoInput] = useState(promoCode || '');
-  const [paymentMethod, setPaymentMethod] = useState('RAZORPAY');
+  const [paymentMethod, setPaymentMethod] = useState('QR');
   const [processing, setProcessing] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState(null);
+
+  // Simulated QR Payment Modal state
+  const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [pendingQrOrder, setPendingQrOrder] = useState(null);
+  const [qrPayload, setQrPayload] = useState('');
+  const [qrCancelToken, setQrCancelToken] = useState('');
+  const [confirmingQr, setConfirmingQr] = useState(false);
+  const [qrSuccessTxnId, setQrSuccessTxnId] = useState('');
+  const [qrFinalOrder, setQrFinalOrder] = useState(null);
 
   const [shipping, setShipping] = useState({
     name: '',
@@ -125,71 +121,73 @@ export default function CartCheckoutPage() {
         return;
       }
 
-      // Razorpay Flow
-      const scriptReady = await loadRazorpayScript();
-      if (!scriptReady) {
-        throw new Error('Could not load Razorpay Checkout SDK. Check your connection or choose COD.');
-      }
-
-      const orderRes = await api.post('/payments/create-order', {
+      // Simulated Demo QR Payment Flow
+      const initRes = await api.post('/payments/initiate', {
         items: payloadItems,
         promoCode,
+        shipping,
       });
 
-      const keyId = import.meta.env.VITE_RAZORPAY_KEY_ID || orderRes.keyId;
-
-      const options = {
-        key: keyId,
-        amount: orderRes.amount,
-        currency: orderRes.currency || 'INR',
-        name: 'LE VOID Print Studio',
-        description: 'Made to Order Studio Print Purchase',
-        order_id: orderRes.razorpayOrderId,
-        prefill: {
-          name: shipping.name,
-          email: shipping.email,
-          contact: shipping.phone,
-        },
-        theme: {
-          color: '#157A74',
-        },
-        handler: async (response) => {
-          try {
-            const verifyRes = await api.post('/payments/verify', {
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-              items: payloadItems,
-              promoCode,
-              shipping,
-            });
-            setConfirmedOrder(verifyRes.order);
-            clearCart();
-            showToast(`Payment verified! Order ${verifyRes.order.orderId} confirmed.`, 'success');
-          } catch (verifyErr) {
-            showToast(verifyErr.message || 'Payment verification failed.', 'error');
-          } finally {
-            setProcessing(false);
-          }
-        },
-        modal: {
-          ondismiss: () => {
-            setProcessing(false);
-            showToast('Razorpay checkout closed.', 'info');
-          },
-        },
-      };
-
-      const rzp = new window.Razorpay(options);
-      rzp.open();
-      return;
+      setPendingQrOrder(initRes.order);
+      setQrPayload(initRes.qrPayload);
+      setQrCancelToken(initRes.cancelToken || '');
+      setQrSuccessTxnId('');
+      setQrFinalOrder(null);
+      setQrModalOpen(true);
     } catch (err) {
       showToast(err.message || 'Checkout failed. Please try again.', 'error', 4500);
     } finally {
-      if (paymentMethod === 'COD') {
-        setProcessing(false);
-      }
+      setProcessing(false);
     }
+  };
+
+  const handleConfirmQrPayment = async () => {
+    if (!pendingQrOrder?.orderId) return;
+    setConfirmingQr(true);
+    try {
+      const res = await api.post('/payments/confirm', {
+        orderId: pendingQrOrder.orderId,
+      });
+      setQrSuccessTxnId(res.transactionId || res.order?.transactionId || 'TXN-DEMO');
+      setQrFinalOrder(res.order);
+      clearCart();
+      showToast(`Payment successful! Order ${res.order.orderId} confirmed.`, 'success');
+
+      window.setTimeout(() => {
+        setQrModalOpen(false);
+        setConfirmedOrder(res.order);
+      }, 1300);
+    } catch (err) {
+      showToast(err.message || 'Could not confirm payment.', 'error');
+    } finally {
+      setConfirmingQr(false);
+    }
+  };
+
+  const handleCancelQrModal = async () => {
+    const orderToCancel = pendingQrOrder;
+    const token = qrCancelToken;
+    setQrModalOpen(false);
+    setPendingQrOrder(null);
+    setQrPayload('');
+    setQrCancelToken('');
+    setQrSuccessTxnId('');
+    setQrFinalOrder(null);
+
+    if (orderToCancel?.orderId && token && !qrSuccessTxnId) {
+      api
+        .delete(`/payments/pending/${encodeURIComponent(orderToCancel.orderId)}`, {
+          headers: { 'x-cancel-token': token },
+        })
+        .catch(() => {});
+      showToast('Payment cancelled.', 'info');
+    }
+  };
+
+  const handleViewReceiptFromModal = () => {
+    if (!qrFinalOrder) return;
+    setQrModalOpen(false);
+    setConfirmedOrder(qrFinalOrder);
   };
 
   // Order Confirmed + Printable Receipt View
@@ -215,8 +213,13 @@ export default function CartCheckoutPage() {
                 <p className="font-bold uppercase">LE VOID Print Studio</p>
                 <p className="text-ink-muted">Kolkata · Made to Order</p>
                 <p className="mt-1 text-accent font-bold">
-                  {confirmedOrder.paymentMethod} · {confirmedOrder.paymentStatus}
+                  {confirmedOrder.paymentMethod === 'QR' ? 'QR PAYMENT' : confirmedOrder.paymentMethod} · {confirmedOrder.paymentStatus}
                 </p>
+                {confirmedOrder.transactionId && (
+                  <p className="mt-0.5 text-[10px] text-ink-muted">
+                    Txn ID: {confirmedOrder.transactionId}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -573,20 +576,20 @@ export default function CartCheckoutPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <button
                       type="button"
-                      onClick={() => setPaymentMethod('RAZORPAY')}
+                      onClick={() => setPaymentMethod('QR')}
                       className={`p-3 border-2 border-ink text-left flex items-center gap-2.5 transition-all ${
-                        paymentMethod === 'RAZORPAY'
+                        paymentMethod === 'QR'
                           ? 'bg-ink text-canvas shadow-[3px_3px_0_#157A74]'
                           : 'bg-canvas text-ink hover:bg-subtle'
                       }`}
                     >
-                      <CreditCard className="w-4 h-4 shrink-0 text-accent" />
+                      <QrCode className="w-4 h-4 shrink-0 text-accent" />
                       <div>
                         <span className="block font-mono text-[10px] font-bold uppercase">
-                          Razorpay
+                          Pay via QR
                         </span>
-                        <span className={`block font-sans text-[11px] ${paymentMethod === 'RAZORPAY' ? 'text-line' : 'text-ink-muted'}`}>
-                          UPI / Card / Netbanking
+                        <span className={`block font-sans text-[11px] ${paymentMethod === 'QR' ? 'text-line' : 'text-ink-muted'}`}>
+                          Demo QR Payment
                         </span>
                       </div>
                     </button>
@@ -620,8 +623,8 @@ export default function CartCheckoutPage() {
                 >
                   {processing
                     ? 'Processing...'
-                    : paymentMethod === 'RAZORPAY'
-                    ? `Pay ${formatINR(total)} via Razorpay`
+                    : paymentMethod === 'QR'
+                    ? 'Pay'
                     : `Place COD Order — ${formatINR(total)}`}
                 </button>
               </form>
@@ -629,6 +632,17 @@ export default function CartCheckoutPage() {
           </div>
         )}
       </div>
+
+      <QrPaymentModal
+        open={qrModalOpen}
+        order={pendingQrOrder}
+        qrPayload={qrPayload}
+        confirming={confirmingQr}
+        successTxnId={qrSuccessTxnId}
+        onConfirm={handleConfirmQrPayment}
+        onClose={handleCancelQrModal}
+        onViewReceipt={handleViewReceiptFromModal}
+      />
     </main>
   );
 }

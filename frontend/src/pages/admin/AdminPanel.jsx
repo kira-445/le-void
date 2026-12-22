@@ -1064,9 +1064,9 @@ export default function AdminPanel({ adminPath }) {
                                 <p className="font-mono text-[10px] text-ink-muted">
                                   {order.shipping?.email || order.userEmail} · {order.shipping?.phone}
                                 </p>
-                                {order.razorpayPaymentId && (
+                                {order.transactionId && (
                                   <p className="font-mono text-[10px] text-emerald-700 pt-1">
-                                    Razorpay ID: {order.razorpayPaymentId}
+                                    Transaction ID: {order.transactionId}
                                   </p>
                                 )}
                               </div>

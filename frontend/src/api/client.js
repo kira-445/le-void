@@ -47,7 +47,7 @@ export const api = {
   get: (endpoint) => apiRequest(endpoint, { method: 'GET' }),
   post: (endpoint, body) => apiRequest(endpoint, { method: 'POST', body }),
   put: (endpoint, body) => apiRequest(endpoint, { method: 'PUT', body }),
-  delete: (endpoint) => apiRequest(endpoint, { method: 'DELETE' }),
+  delete: (endpoint, options = {}) => apiRequest(endpoint, { ...options, method: 'DELETE' }),
   upload: (endpoint, formData) => apiRequest(endpoint, { method: 'POST', body: formData }),
 };
 

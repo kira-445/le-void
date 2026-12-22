@@ -1,10 +1,15 @@
 import { Router } from 'express';
-import { createRazorpayOrder, verifyRazorpayPayment } from '../controllers/paymentController.js';
+import {
+  cancelPendingQrPayment,
+  confirmQrPayment,
+  initiateQrPayment,
+} from '../controllers/paymentController.js';
 import { optionalAuth } from '../middleware/authMiddleware.js';
 
 const router = Router();
 
-router.post('/create-order', optionalAuth, createRazorpayOrder);
-router.post('/verify', optionalAuth, verifyRazorpayPayment);
+router.post('/initiate', optionalAuth, initiateQrPayment);
+router.post('/confirm', optionalAuth, confirmQrPayment);
+router.delete('/pending/:orderId', optionalAuth, cancelPendingQrPayment);
 
 export default router;

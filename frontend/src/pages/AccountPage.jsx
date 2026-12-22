@@ -471,8 +471,14 @@ export default function AccountPage() {
                           </p>
                         ))}
                       </div>
-                      {(order.trackingId || order.adminNote) && (
+                      {(order.transactionId || order.trackingId || order.adminNote) && (
                         <div className="p-3 bg-canvas border border-ink/40 space-y-1 text-xs">
+                          {order.transactionId && (
+                            <p className="font-mono">
+                              <strong className="uppercase text-ink-muted">Transaction ID:</strong>{' '}
+                              <span className="text-ink font-bold">{order.transactionId}</span>
+                            </p>
+                          )}
                           {order.trackingId && (
                             <p className="font-mono">
                               <strong className="uppercase text-ink-muted">Tracking:</strong>{' '}

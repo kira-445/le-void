@@ -40,7 +40,7 @@ const orderSchema = new mongoose.Schema(
     },
     paymentMethod: {
       type: String,
-      enum: ['RAZORPAY', 'COD'],
+      enum: ['QR', 'COD', 'RAZORPAY'],
       required: true,
     },
     paymentStatus: {
@@ -48,8 +48,8 @@ const orderSchema = new mongoose.Schema(
       enum: ['PENDING', 'PAID', 'FAILED'],
       default: 'PENDING',
     },
-    razorpayOrderId: { type: String, default: '' },
-    razorpayPaymentId: { type: String, default: '' },
+    transactionId: { type: String, default: '' },
+    paidAt: { type: Date, default: null },
     status: {
       type: String,
       enum: ['In Production', 'Packed', 'Shipped', 'Delivered', 'Cancelled'],

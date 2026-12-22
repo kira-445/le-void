@@ -97,7 +97,9 @@ export const getDashboardStats = async (_req, res, next) => {
       recentOrders,
       recentInquiries,
     ] = await Promise.all([
-      Order.find({}).select('total status paymentStatus paymentMethod createdAt'),
+      Order.find({
+        $or: [{ paymentMethod: { $ne: 'QR' } }, { paymentStatus: { $ne: 'PENDING' } }],
+      }).select('total status paymentStatus paymentMethod createdAt'),
       Product.countDocuments({}),
       Product.find({ stock: { $lte: 5 } }).select('name slug stock category img price').sort({ stock: 1 }).limit(10),
       User.countDocuments({}),
@@ -105,7 +107,11 @@ export const getDashboardStats = async (_req, res, next) => {
       Inquiry.countDocuments({ status: { $in: ['Open', 'In Progress'] } }),
       Subscriber.countDocuments({}),
       Notification.countDocuments({ recipientType: 'admin', isRead: false }),
-      Order.find({}).sort({ createdAt: -1 }).limit(6),
+      Order.find({
+        $or: [{ paymentMethod: { $ne: 'QR' } }, { paymentStatus: { $ne: 'PENDING' } }],
+      })
+        .sort({ createdAt: -1 })
+        .limit(6),
       Inquiry.find({}).sort({ createdAt: -1 }).limit(6),
     ]);
 
@@ -163,18 +169,25 @@ export const getDashboardStats = async (_req, res, next) => {
 export const getAllOrders = async (req, res, next) => {
   try {
     const { status, paymentStatus, q } = req.query;
-    const filter = {};
+    const filter = {
+      $and: [
+        { $or: [{ paymentMethod: { $ne: 'QR' } }, { paymentStatus: { $ne: 'PENDING' } }] },
+      ],
+    };
     if (status && status !== 'all') filter.status = status;
     if (paymentStatus && paymentStatus !== 'all') filter.paymentStatus = paymentStatus;
     if (q && String(q).trim()) {
       const regex = new RegExp(String(q).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-      filter.$or = [
-        { orderId: regex },
-        { userEmail: regex },
-        { 'shipping.name': regex },
-        { 'shipping.city': regex },
-        { trackingId: regex },
-      ];
+      filter.$and.push({
+        $or: [
+          { orderId: regex },
+          { userEmail: regex },
+          { 'shipping.name': regex },
+          { 'shipping.city': regex },
+          { trackingId: regex },
+          { transactionId: regex },
+        ],
+      });
     }
 
     const orders = await Order.find(filter).sort({ createdAt: -1 });
